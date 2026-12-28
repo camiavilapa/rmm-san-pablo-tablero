@@ -1,15 +1,15 @@
-# Tablero RMM MedGlobal · Brigada de Salud Medellín y Bello 2026
+# Tablero RMM MedGlobal · Brigada de Salud San Pablo, Santa Elena · Emergencia El Niño 2026
 
-Tablero de monitoreo en tiempo real de la brigada de salud de MedGlobal en **Bello (Nueva Jerusalén, 3 de diciembre)** y **Medellín (Villatina, 4 de diciembre)**.
-Lee los registros del formulario Kobo **«RMM MedGlobal · Brigada de Salud Medellín y Bello 2026»** (`rmm_medellin_bello_2026`) y se actualiza solo cada 10 minutos.
-Usa el mismo modelo del tablero ENLAZA de Remedios.
+Tablero de monitoreo en tiempo real de la brigada de salud de MedGlobal Ecuador en respuesta a la emergencia por El Niño: **Albergue Comuna San Pablo (28 de diciembre)** y **barrios afectados de la comuna San Pablo (29 y 30 de diciembre)**, Santa Elena.
+Lee los registros del formulario Kobo **«RMM MedGlobal · Brigada de Salud San Pablo, Santa Elena · Emergencia El Niño 2026»** (`rmm_ecuador_san_pablo_2026`) y se actualiza solo cada 10 minutos.
+Usa el mismo modelo del tablero de Medellín y Bello.
 
 ## Qué hay en esta carpeta
 
 | Archivo | Para qué sirve |
 |---|---|
 | `app.py` | El tablero (no hace falta tocarlo) |
-| `formulario.xlsx` | El mismo XLSForm cargado en Kobo. Da las etiquetas en español e inglés |
+| `formulario.xlsx` | El XLSForm de San Pablo cargado en Kobo (versión 2026122803). Da las etiquetas en español e inglés |
 | `medglobal_logo.png` | Logo de MedGlobal del encabezado |
 | `requirements.txt` | Librerías que instala Streamlit |
 | `.gitignore` | Evita subir a GitHub el token y archivos de datos |
@@ -36,8 +36,8 @@ Usa el mismo modelo del tablero ENLAZA de Remedios.
 
 ## Paso 2 · Conseguir los dos datos de Kobo
 
-1. **Token:** es el mismo de ENLAZA. En Kobo: clic en tu usuario (arriba a la derecha) → **Account Settings** → **Security** → **API Key** → Mostrar y copiar.
-2. **UID del formulario de Medellín:** abre el proyecto **de Medellín y Bello** en Kobo (no el de Remedios ni el de Cúcuta). En la dirección del navegador aparece algo como
+1. **Token:** es el mismo de los otros tableros. En Kobo: clic en tu usuario (arriba a la derecha) → **Account Settings** → **Security** → **API Key** → Mostrar y copiar.
+2. **UID del formulario de San Pablo:** abre el proyecto **de San Pablo, Santa Elena** en Kobo (no el de Medellín y Bello ni el de Remedios). En la dirección del navegador aparece algo como
    `https://kf.kobotoolbox.org/#/forms/aBcD1234EfGh5678/summary` → el UID es `aBcD1234EfGh5678`.
 3. Revisa el servidor: si entras por `kf.kobotoolbox.org` no cambies nada; si entras por `eu.kobotoolbox.org`, usa ese.
 
@@ -47,7 +47,7 @@ Usa el mismo modelo del tablero ENLAZA de Remedios.
 ## Paso 3 · Subir el código a GitHub
 
 1. Entra a GitHub → botón **New** (repositorio nuevo).
-2. Nombre: `rmm-medellin-bello-tablero`. Puede ser **Private**. No marques ninguna casilla adicional. **Create repository**.
+2. Nombre: `rmm-san-pablo-tablero`. Puede ser **Private**. No marques ninguna casilla adicional. **Create repository**.
 3. En la página del repositorio vacío: **uploading an existing file**.
 4. Arrastra **todo el contenido** de la carpeta (no la carpeta misma): `app.py`, `formulario.xlsx`, `medglobal_logo.png`, `requirements.txt`, `README.md`, `.gitignore` y la carpeta `.streamlit`.
    - Si el navegador no deja arrastrar `.streamlit`, créala a mano: **Add file → Create new file**, escribe `.streamlit/config.toml` como nombre y pega el contenido de ese archivo.
@@ -58,17 +58,17 @@ Usa el mismo modelo del tablero ENLAZA de Remedios.
 
 1. Entra a [share.streamlit.io](https://share.streamlit.io) con tu cuenta (conectada a GitHub).
 2. **Create app** → **Deploy a public app from GitHub**.
-3. Repository: `tu-usuario/rmm-medellin-bello-tablero` · Branch: `main` · Main file path: `app.py`.
-4. App URL: elige un nombre corto, por ejemplo `rmm-medellin`.
+3. Repository: `tu-usuario/rmm-san-pablo-tablero` · Branch: `main` · Main file path: `app.py`.
+4. App URL: elige un nombre corto, por ejemplo `rmm-san-pablo`.
 5. Abre **Advanced settings → Secrets** y pega (con tus datos):
    ```
    KOBO_TOKEN = "tu_token"
-   KOBO_ASSET_UID = "uid_del_formulario_de_medellin"
+   KOBO_ASSET_UID = "uid_del_formulario_de_san_pablo"
    KOBO_SERVER = "https://kf.kobotoolbox.org"
    ```
 6. **Deploy**. En 2–3 minutos el tablero queda en línea con datos reales.
 
-> Es una app **distinta** de la de ENLAZA: no cambies los Secrets de la app de Remedios.
+> Es una app **distinta** de la de Medellín y Bello: no cambies los Secrets de las otras apps.
 
 ## Paso 5 · Compartirlo con cuidado
 
@@ -80,19 +80,20 @@ Usa el mismo modelo del tablero ENLAZA de Remedios.
 
 ## Uso diario
 
-- **Filtros** (barra lateral): municipio (Bello / Medellín), sede y día de brigada.
+- **Filtros** (barra lateral): cantón, sitio (albergue o barrios) y día de brigada.
 - **🔄 Actualizar ahora**: trae los últimos envíos de Kobo sin esperar los 10 minutos.
 - **📄 Descargar PDF**: abre la ventana de impresión → destino **Guardar como PDF** (activa «Gráficos de fondo» si los colores no salen).
 - **Idioma**: español o inglés.
-- **🔎 Control de calidad de datos**: muestra registros clínicos sin registro básico (documento o ficha mal digitados), pacientes registrados sin atención, duplicados y resultados reactivos sin notificar a SIVIGILA. Se corrigen editando el envío en Kobo.
+- **🔎 Control de calidad de datos**: muestra registros clínicos sin registro básico (documento o ficha mal digitados), pacientes registrados sin atención, duplicados y resultados reactivos sin notificar al ViEpi. Se corrigen editando el envío en Kobo.
 
 ## Cómo cuenta el tablero
 
 - **Pacientes** = registros básicos únicos (por documento o ficha).
-- **Atenciones** = cada servicio prestado cuenta como una: triaje, consulta, cada especialidad, cada prueba de laboratorio, electrocardiograma, entrega de medicamentos, cada servicio de salud sexual y reproductiva, procedimientos de enfermería, POCUS, etc.
+- **Atenciones** = cada servicio prestado cuenta como una: triaje, consulta, cada prueba de laboratorio, entrega de medicamentos, cada servicio de salud sexual y reproductiva, procedimientos de enfermería, POCUS, educación, etc.
+- **Diagnósticos asociados a la emergencia** = infecciones respiratorias, diarreas y deshidratación, enfermedades de la piel, conjuntivitis, dengue, leptospirosis, malaria, heridas, mordeduras y estrés agudo.
 - **Remitidos** = pacientes únicos con al menos una remisión.
 - **Personas con discapacidad** = Grupo de Washington en mayores de 18 y pregunta de funcionalidad en menores.
-- **Desagregación por sexo y edad** = mujeres ≥18, niñas <18, hombres ≥18, niños <18, y categoría poblacional principal.
+- **Desagregación por sexo y edad** = mujeres ≥18, niñas <18, hombres ≥18, niños <18, y categoría poblacional principal (alojada en el albergue, damnificada, desplazada, etc.).
 
 ## Metas (opcional)
 

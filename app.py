@@ -1,14 +1,14 @@
 """
-Tablero RMM MedGlobal · Brigada de Salud Medellín y Bello 2026
-Lee los datos del formulario Kobo «RMM MedGlobal · Brigada de Salud Medellín y Bello 2026» (rmm_medellin_bello_2026)
-y se actualiza solo. Mismo modelo del tablero ENLAZA (Remedios).
+Tablero RMM MedGlobal · Brigada de Salud San Pablo, Santa Elena · Emergencia El Niño 2026
+Lee los datos del formulario Kobo «RMM MedGlobal · Brigada de Salud San Pablo, Santa Elena · Emergencia El Niño 2026»
+(rmm_ecuador_san_pablo_2026) y se actualiza solo. Mismo modelo del tablero de Medellín y Bello.
 
 - Modo EN VIVO: si existen los Secrets KOBO_TOKEN y KOBO_ASSET_UID.
 - Modo DEMO: si no hay credenciales, genera datos de prueba con los códigos reales de formulario.xlsx.
 
 El formulario tiene dos tipos de registro que se unen por la variable «clave_paciente»:
   · basico   → un registro por paciente (admisión: datos sociodemográficos, triaje)
-  · atencion → uno o varios registros por paciente (consulta, enfermería, POCUS, SIVIGILA, etc.)
+  · atencion → uno o varios registros por paciente (consulta, enfermería, POCUS, ViEpi, etc.)
 """
 import base64
 import hashlib
@@ -29,7 +29,7 @@ import streamlit.components.v1 as components
 # ============================================================================
 # CONFIGURACIÓN
 # ============================================================================
-st.set_page_config(page_title="RMM MedGlobal · Brigada de Salud Medellín y Bello", page_icon="🩺", layout="wide")
+st.set_page_config(page_title="RMM MedGlobal · Brigada de Salud San Pablo, Santa Elena", page_icon="🩺", layout="wide")
 
 MINUTOS_ACTUALIZACION = 10          # cada cuántos minutos se vuelven a pedir datos a Kobo
 BASE = Path(__file__).parent
@@ -45,11 +45,16 @@ VERSION_PUBLICA = True
 # Ejemplo: METAS = {"personas": 600, "atenciones": 1500, "remitidos": 60, "pcd": 30, "ssr": 80}
 METAS = {}
 
-# Nombres cortos para municipio y sede (en el formulario de Medellín el municipio es un cálculo y no trae etiqueta)
+# Nombres cortos para cantón y sitio (en el formulario el cantón es un cálculo y no trae etiqueta)
+ZONA = "America/Guayaquil"          # hora de Ecuador
 NOMBRES_FIJOS = {
-    "municipio": {"bello": "Bello", "medellin": "Medellín"},
-    "sede": {"bello_nueva_jerusalen": "Nueva Jerusalén (Bello)", "medellin_villatina": "Villatina (Medellín)"},
+    "municipio": {"santa_elena": "Santa Elena"},
+    "sede": {"albergue_san_pablo": "Albergue Comuna San Pablo", "barrios_san_pablo_29": "Barrios San Pablo · día 2",
+             "barrios_san_pablo_30": "Barrios San Pablo · día 3"},
 }
+# Diagnósticos que se vigilan de forma especial por la emergencia de El Niño
+DX_EMERGENCIA = ["viral_resp", "bact_resp", "eda", "deshidratacion", "dermatitis", "micotica", "escabiosis", "pioderma",
+                 "conjuntivitis", "dengue", "leptospirosis", "malaria", "herida", "trauma", "mordedura", "estres_agudo"]
 
 # Colores institucionales MedGlobal (azul del logo y azul oscuro del texto)
 NAVY = "#1F2A5C"
@@ -68,11 +73,11 @@ COLUMNAS_SENSIBLES = ["registrador_otro", "profesional_otro", "interprete_otro",
                       "ficha", "ficha_e", "telefono", "fecha_nac", "uic", "obs_clinicas", "pqr_texto",
                       "motivo_otro", "diagnostico_otro", "med_otro", "lab_otra", "ssr_otra", "enf_otro",
                       "pocus_hallazgo", "ekg_hallazgo", "pais_otro", "residencia_otro", "cargo_otro",
-                      "especialidad_otra", "tipo_documento_otro", "ref_servicio_otro", "ref_ips_destino", "motivo_no_pasaporte_otro"]
+                      "especialidad_otra", "tipo_documento_otro", "ref_servicio_otro", "ref_ips_destino", "barrio_texto"]
 
 ENO = [("vih", "VIH", "HIV"), ("sifilis", "Sífilis", "Syphilis"), ("hepb", "Hepatitis B", "Hepatitis B"),
        ("hepc", "Hepatitis C", "Hepatitis C"), ("dengue", "Dengue", "Dengue"), ("malaria", "Malaria", "Malaria"),
-       ("tb", "Tuberculosis (baciloscopia)", "Tuberculosis (smear)"), ("leish", "Leishmaniasis", "Leishmaniasis")]
+       ("tb", "Tuberculosis (baciloscopia)", "Tuberculosis (smear)")]
 
 
 def secreto(nombre, defecto=None):
@@ -153,154 +158,117 @@ def datos_desde_kobo():
 
 
 @st.cache_data(show_spinner=False)
-def datos_demo(n=540, semilla=7):
+def datos_demo(n=330, semilla=11):
     """Datos inventados con los códigos reales del formulario, solo para probar el tablero."""
     rng = np.random.default_rng(semilla)
     et = etiquetas_desde_xlsform(XLSFORM)["es"]
-    dias = ["2026-12-03", "2026-12-04"]
-    sede_dia = {"2026-12-03": ("bello", "bello_nueva_jerusalen", "05088"), "2026-12-04": ("medellin", "medellin_villatina", "05001")}
+    dias = ["2026-12-28", "2026-12-29", "2026-12-30"]
+    sede_dia = {"2026-12-28": "albergue_san_pablo", "2026-12-29": "barrios_san_pablo_29", "2026-12-30": "barrios_san_pablo_30"}
+    barrios = ["Centro", "La Playita", "Nueva Esperanza", "San Pedro", "Las Brisas"]
     cods = lambda var, sin=(): [c for c in et.get(var, {}) if c not in sin]
-    frec = ["fiebre", "tos", "dolor_cabeza", "dolor_abdominal", "dolor_musculo", "renovacion_formula", "diarrea",
-            "erupcion_cutanea", "dolor_articular", "sintomas_urinarios", "dolor_garganta"]
+    frec = ["fiebre", "tos", "diarrea", "erupcion_cutanea", "prurito", "herida", "dolor_cabeza", "dolor_abdominal",
+            "congestion_nasal", "dolor_garganta", "renovacion_formula", "picadura"]
     motivos = cods("motivo_consulta", ("otro",))
     p_mot = np.array([6.0 if m in frec else 1.0 for m in motivos]); p_mot /= p_mot.sum()
-    dx_comunes = ["viral_resp", "parasitosis", "gastritis", "hipertension", "diabetes", "itu", "dermatitis", "lumbalgia",
-                  "cefalea", "bact_resp", "anemia", "vaginosis", "micotica", "artritis_no_inf", "escabiosis", "eda",
-                  "dengue", "malaria", "ansiedad", "dislipidemia", "obesidad", "conjuntivitis", "salud_oral", "sin_patologia"]
+    dx_comunes = ["viral_resp", "eda", "dermatitis", "micotica", "escabiosis", "parasitosis", "hipertension", "pioderma",
+                  "herida", "conjuntivitis", "itu", "diabetes", "estres_agudo", "bact_resp", "gastritis", "anemia", "dengue",
+                  "mordedura", "lumbalgia", "deshidratacion", "leptospirosis", "ansiedad", "vaginosis", "sin_patologia"]
     pesos_dx = np.linspace(3, 0.4, len(dx_comunes)); pesos_dx /= pesos_dx.sum()
-    labs = ["glucometria", "vih", "sifilis", "hepatitis_b", "embarazo", "uroanalisis", "hemoglobina", "hpylori", "dengue",
-            "malaria"]
-    p_lab = np.array([6, 3, 3, 2, 2, 2, 2, 1.2, 1.5, 1.5]); p_lab /= p_lab.sum()
+    labs = ["glucometria", "hemoglobina", "embarazo", "dengue", "uroanalisis", "vih", "sifilis", "hepatitis_b", "malaria"]
+    p_lab = np.array([6, 3, 2, 3, 2, 1.5, 1.5, 1, 0.8]); p_lab /= p_lab.sum()
     meds = cods("med_tipo", ("otro", "no_entrego"))
-    # códigos ficticios del equipo (el tablero nunca muestra nombres)
-    por_esp = {e: f"prof_{i}" for i, e in enumerate(["med_emergencia", "med_familiar", "med_interna", "infectologia",
-                                                       "dermatologia", "pediatria", "ginecologia"])}
-    ecografista, interpretes, registro = "prof_eco", ["int_1", "int_2", "int_3", "int_4"], "reg_1"
+    medicos, estudiantes = ["med_1", "med_2", "med_3", "med_4"], ["est_1", "est_2", "est_3", "est_4"]
     filas = []
     for i in range(n):
-        dia = rng.choice(dias, p=[0.52, 0.48])
-        muni, sede, divi = sede_dia[dia]
-        sexo = "f" if rng.random() < 0.64 else "m"
-        edad = int(np.clip(rng.gamma(1.4, 24), 0, 94))
+        dia = rng.choice(dias, p=[0.30, 0.36, 0.34])
+        sede = sede_dia[dia]
+        sexo = "f" if rng.random() < 0.58 else "m"
+        edad = int(np.clip(rng.gamma(1.3, 24), 0, 92))
         grupo = ("w" if edad >= 18 else "g") if sexo == "f" else ("m" if edad >= 18 else "b")
-        consent = "si" if rng.random() < 0.96 else "no"
-        if edad < 7:
-            doc = "registro_civil"
-        elif edad < 18:
-            doc = "ti"
-        else:
-            doc = rng.choice(["cc", "ppt", "doc_ven", "sin_doc"], p=[0.88, 0.06, 0.04, 0.02])
-        clave = f"D-{10_000_000 + i}" if consent == "si" and doc != "sin_doc" else f"F-{divi}-{dia[2:].replace('-', '')}-{i % 999 + 1}"
-        prin = rng.choice(["desp", "refu", "migr", "reto", "victima", "acog", "otra", "ninguna"],
-                          p=[0.28, 0.02, 0.06, 0.01, 0.13, 0.20, 0.25, 0.05])
-        pob = prin + (" victima" if prin == "desp" and rng.random() < 0.5 else "")
+        consent = "si" if rng.random() < 0.95 else "no"
+        doc = "partida_nac" if edad < 3 and rng.random() < 0.5 else rng.choice(["cedula", "doc_ven", "pasaporte", "sin_doc"], p=[0.9, 0.05, 0.02, 0.03])
+        clave = f"D-{1_000_000_000 + i}" if consent == "si" and doc != "sin_doc" else f"F-2401-{dia[2:].replace('-', '')}-{i % 999 + 1}"
+        prin = "albergada" if sede == "albergue_san_pablo" and rng.random() < 0.85 else \
+            rng.choice(["damnificada", "desp", "acog", "migr", "refu", "otra", "ninguna"], p=[0.45, 0.10, 0.25, 0.05, 0.01, 0.09, 0.05])
         mef = sexo == "f" and 11 <= edad <= 55
-        gest = "si" if mef and rng.random() < 0.09 else ("no" if mef else np.nan)
-        lact = ("si" if rng.random() < 0.08 else "no") if mef and gest != "si" else np.nan
+        gest = "si" if mef and rng.random() < 0.08 else ("no" if mef else np.nan)
+        lact = ("si" if rng.random() < 0.1 else "no") if mef and gest != "si" else np.nan
         pcd = "si" if rng.random() < (0.12 if edad >= 60 else 0.04) else "no"
-        base = dict(fecha_actividad=dia, departamento="antioquia", municipio=muni, sede=sede,
-                    clave_paciente=clave, divipola=divi)
-        filas.append({**base, "tipo_registro": "basico", "cargo": "aux_datos", "registrador": registro, "consentimiento": consent,
+        base = dict(fecha_actividad=dia, provincia="santa_elena", municipio="santa_elena", sede=sede, clave_paciente=clave,
+                    barrio=np.nan if sede == "albergue_san_pablo" else rng.choice(barrios))
+        filas.append({**base, "tipo_registro": "basico", "registrador": rng.choice(estudiantes), "consentimiento": consent,
                       "tipo_documento": doc, "sexo": sexo, "edad": edad, "grupo": grupo,
-                      "pais_origen": "venezuela" if doc in ("ppt", "doc_ven") else "colombia",
-                      "residencia": muni if rng.random() < 0.85 else "itagui", "poblacion": pob,
-                      "poblacion_principal": prin,
-                      "etnia": rng.choice(["ninguna", "afro", "indigena", "rrom", "no_responde"], p=[0.84, 0.1, 0.04, 0.005, 0.015]),
-                      "afiliacion": "si" if rng.random() < 0.83 else "no", "gestante": gest, "lactante": lact,
-                      "prioridad_atencion": rng.choice(["alta", "media", "baja"], p=[0.04, 0.42, 0.54]),
+                      "pais_origen": "venezuela" if doc == "doc_ven" else "ecuador",
+                      "residencia": "san_pablo" if rng.random() < 0.9 else "otra_comuna", "poblacion": prin, "poblacion_principal": prin,
+                      "etnia": rng.choice(["mestiza", "montubia", "afro", "indigena", "blanca", "ninguna", "no_responde"],
+                                          p=[0.62, 0.2, 0.06, 0.03, 0.02, 0.04, 0.03]),
+                      "afiliacion": "si" if rng.random() < 0.35 else "no", "gestante": gest, "lactante": lact,
+                      "prioridad_atencion": rng.choice(["alta", "media", "baja"], p=[0.05, 0.45, 0.50]),
                       "servicios_previstos": "triaje medicina", "pcd": pcd, "ind_atenciones": 1, "ind_persona": 1})
-        # --- consulta médica (todos los pacientes)
-        esp = rng.random() < 0.32
-        especialidad = " ".join(rng.choice(["med_emergencia", "med_familiar", "med_interna", "infectologia", "dermatologia"],
-                                           size=2 if rng.random() < 0.15 else 1, replace=False)) if esp else np.nan
         dxs = list(rng.choice(dx_comunes, size=rng.integers(1, 3), replace=False, p=pesos_dx))
         if gest == "si":
             dxs = ["embarazo"] + dxs[:1]
-        lab = " ".join(rng.choice(labs, size=rng.integers(1, 4), replace=False, p=p_lab)) if rng.random() < 0.64 else np.nan
+        lab = " ".join(rng.choice(labs, size=rng.integers(1, 3), replace=False, p=p_lab)) if rng.random() < 0.45 else np.nan
         if gest == "si" and pd.isna(lab):
             lab = "vih sifilis"
-        ekg = rng.choice(["normal", "anormal", "no_concluyente"], p=[0.8, 0.15, 0.05]) \
-            if edad >= 40 and rng.random() < 0.3 else np.nan
-        rad = rng.choice(["ecografia", "rx"]) if rng.random() < 0.03 else np.nan
-        pocus_c = (rng.choice(["abdominal", "pelvico", "renal"]) if rng.random() < 0.06 else np.nan) if gest != "si" else np.nan
-        pdx = [k for k, v in (("laboratorio", lab), ("pocus", pocus_c), ("radiologia", rad), ("ekg", ekg)) if pd.notna(v)]
-        med = " ".join(rng.choice(meds, size=rng.integers(1, 4), replace=False)) if rng.random() < 0.97 else "no_entrego"
+        pocus_c = (rng.choice(["abdominal", "pulmonar", "tejidos"]) if rng.random() < 0.05 else np.nan) if gest != "si" else np.nan
+        pdx = [k for k, v in (("laboratorio", lab), ("pocus", pocus_c)) if pd.notna(v)]
+        med = " ".join(rng.choice(meds, size=rng.integers(1, 4), replace=False)) if rng.random() < 0.95 else "no_entrego"
         if mef:
-            ssr = ["pf_asesoria"] + [s for s, p in (("pf_metodo", 0.10), ("citologia", 0.05), ("its", 0.05)) if rng.random() < p]
-            ssr = " ".join(ssr) if rng.random() < 0.92 else "no_aplica"
-        elif edad >= 15 and rng.random() < 0.3:
-            ssr = rng.choice(["pf_asesoria", "its"])
+            ssr = ["pf_asesoria"] + [x for x, p in (("pf_metodo", 0.08), ("its", 0.05)) if rng.random() < p]
+            ssr = " ".join(ssr) if rng.random() < 0.85 else "no_aplica"
         else:
             ssr = "no_aplica"
         alarma = ("si" if rng.random() < 0.1 else "no") if gest == "si" else np.nan
-        remit = "si" if alarma == "si" or rng.random() < 0.12 else "no"
-        CRONICOS = {"hipertension", "diabetes", "dislipidemia", "asma", "epoc", "erc", "epilepsia", "hipotiroidismo",
-                    "enfermedad_cronica", "artritis_inf", "depresion", "obesidad"}
-        pas = rng.choice(["presento_previo", "entregado_hoy", "tiene_no_trajo", "no_recibio"], p=[0.15, 0.6, 0.1, 0.15]) \
-            if CRONICOS & set(dxs) else np.nan
-        n_esp = len(str(especialidad).split()) if esp else 1
+        remit = "si" if alarma == "si" or rng.random() < 0.08 else "no"
         n_lab = 0 if pd.isna(lab) else len(lab.split())
         n_ssr = 0 if ssr == "no_aplica" else len(ssr.split())
-        esp1 = str(especialidad).split()[0] if esp else rng.choice(list(por_esp) or ["x"])
-        filas.append({**base, "tipo_registro": "atencion", "cargo": "interprete", "id_modo": "doc",
-                      "profesional": por_esp.get(esp1, rng.choice(list(por_esp.values()) or ["otro_profesional"])),
-                      "interprete": rng.choice(interpretes) if rng.random() < 0.9 else "sin_interprete",
-                      "estaciones": "especialista" if esp else "medicina", "especialidad": especialidad,
+        filas.append({**base, "tipo_registro": "atencion", "id_modo": "doc", "profesional": rng.choice(medicos),
+                      "interprete": "sin_interprete", "estaciones": "medicina",
                       "motivo_consulta": " ".join(rng.choice(motivos, size=rng.integers(1, 3), replace=False, p=p_mot)),
                       "pruebas_dx": " ".join(pdx) or "no_realizo",
                       "lab_pruebas": lab, "lab_alterado": np.nan if pd.isna(lab) else ("si" if rng.random() < 0.12 else "no"),
-                      "ekg_resultado": ekg, "rad_tipo": rad,
-                      "rad_resultado": rng.choice(["normal", "anormal"], p=[0.8, 0.2]) if pd.notna(rad) else np.nan,
- "diagnostico": " ".join(dict.fromkeys(dxs)),
+                      "diagnostico": " ".join(dict.fromkeys(dxs)),
                       "edad_gestacional": int(rng.integers(5, 39)) if gest == "si" else np.nan,
                       "signos_alarma": alarma, "orientacion_materna": ("si" if rng.random() < 0.9 else "no") if gest == "si" else np.nan,
-                      "med_tipo": med, "ssr_serv": ssr, "pasaporte_salud": pas,
-                      "motivo_no_pasaporte": rng.choice(["sin_existencias", "no_acepto", "dx_por_confirmar", "omision"],
-                                                        p=[0.4, 0.2, 0.2, 0.2]) if pas == "no_recibio" else np.nan,
-                      "docs_otros_prestadores": ("si" if rng.random() < 0.3 else "no") if pd.notna(pas) else np.nan,
-                      "satisfaccion": rng.choice(["muy_bueno", "bueno", "regular", "malo", "no_sabe"], p=[0.78, 0.18, 0.02, 0.005, 0.015]),
-                      "pqr": "si" if rng.random() < 0.06 else "no", "remitido": remit,
-                      "ref_servicio": rng.choice(["materno", "imagenes", "cronicas", "pediatria", "salud_mental", "rehabilitacion",
-                                                  "laboratorio", "urgencias"]) if remit == "si" else np.nan,
-                      "ref_prioridad": rng.choice(["urgente", "prioritaria", "ordinaria"], p=[0.1, 0.4, 0.5]) if remit == "si" else np.nan,
-                      "ref_proteccion": ("si" if rng.random() < 0.15 else "no") if remit == "si" else np.nan,
-                      "n_atenciones": n_esp + n_lab + pd.notna(ekg) + pd.notna(rad) + (med != "no_entrego") + n_ssr})
+                      "med_tipo": med, "ssr_serv": ssr,
+                      "satisfaccion": rng.choice(["muy_bueno", "bueno", "regular", "malo", "no_sabe"], p=[0.8, 0.16, 0.02, 0.005, 0.015]),
+                      "pqr": "si" if rng.random() < 0.05 else "no", "remitido": remit,
+                      "ref_servicio": rng.choice(["materno", "urgencias", "pediatria", "imagenes", "laboratorio", "cronicas"]) if remit == "si" else np.nan,
+                      "ref_prioridad": rng.choice(["urgente", "prioritaria", "ordinaria"], p=[0.15, 0.45, 0.4]) if remit == "si" else np.nan,
+                      "ref_proteccion": ("si" if rng.random() < 0.1 else "no") if remit == "si" else np.nan,
+                      "n_atenciones": 1 + n_lab + (med != "no_entrego") + n_ssr})
         if filas[-1]["pqr"] == "si":
-            filas[-1]["pqr_tipo"] = rng.choice(["felicitacion", "sugerencia", "queja", "peticion"], p=[0.5, 0.3, 0.15, 0.05])
+            filas[-1]["pqr_tipo"] = rng.choice(["felicitacion", "sugerencia", "queja", "peticion"], p=[0.6, 0.25, 0.1, 0.05])
         filas[-1]["ind_atenciones"] = filas[-1]["n_atenciones"]
-        # --- POCUS
-        if gest == "si" or pd.notna(pocus_c) or rng.random() < 0.03:
-            tipo = "obst_confirmacion" if gest == "si" and rng.random() < 0.6 else (
-                "obst_control" if gest == "si" else rng.choice(["abdominal", "pelvico", "renal", "tejidos"]))
-            filas.append({**base, "tipo_registro": "atencion", "cargo": "medico", "estaciones": "pocus", "pocus_tipo": tipo,
-                          "profesional": ecografista,
-                          "pocus_embarazo": "si" if tipo == "obst_confirmacion" else np.nan,
+        if gest == "si" or pd.notna(pocus_c):
+            tipo = ("obst_confirmacion" if rng.random() < 0.5 else "obst_control") if gest == "si" else pocus_c
+            filas.append({**base, "tipo_registro": "atencion", "estaciones": "pocus", "pocus_tipo": tipo,
+                          "profesional": rng.choice(medicos), "pocus_embarazo": "si" if tipo == "obst_confirmacion" else np.nan,
                           "pocus_resultado": rng.choice(["normal", "anormal", "no_concluyente"], p=[0.8, 0.15, 0.05]),
                           "remitido": "no", "n_atenciones": 1, "ind_atenciones": 1})
-        # --- Enfermería
-        if rng.random() < 0.22:
-            proc = " ".join(rng.choice(["curacion", "inyectologia", "nebulizacion", "sutura", "retiro_puntos", "lavado_oido"],
-                                       size=rng.integers(1, 3), replace=False, p=[0.3, 0.3, 0.15, 0.1, 0.08, 0.07]))
-            essr = "no_aplica" if not mef or rng.random() < 0.5 else rng.choice(["pf_metodo", "condones", "asesoria_its"])
-            n_e = len(proc.split()) + (0 if essr == "no_aplica" else 1)
-            filas.append({**base, "tipo_registro": "atencion", "cargo": "enfermero", "estaciones": "enfermeria",
-                          "profesional": "otro_profesional",
-                          "enf_proc": proc, "enf_ssr": essr, "remitido": "no", "n_atenciones": n_e, "ind_atenciones": n_e})
-        # --- Eventos de notificación obligatoria
+        if rng.random() < 0.25:
+            proc = " ".join(rng.choice(["curacion", "inyectologia", "nebulizacion", "sutura", "retiro_puntos"],
+                                       size=rng.integers(1, 3), replace=False, p=[0.45, 0.25, 0.15, 0.1, 0.05]))
+            filas.append({**base, "tipo_registro": "atencion", "estaciones": "enfermeria", "profesional": rng.choice(estudiantes),
+                          "enf_proc": proc, "enf_ssr": "no_aplica", "remitido": "no",
+                          "n_atenciones": len(proc.split()), "ind_atenciones": len(proc.split())})
         mapa = {"vih": "vih", "sifilis": "sifilis", "hepatitis_b": "hepb", "dengue": "dengue", "malaria": "malaria"}
         eno = [mapa[x] for x in str(lab).split() if x in mapa]
         if eno:
-            prob = {"vih": 0.01, "sifilis": 0.03, "hepb": 0.01, "dengue": 0.08, "malaria": 0.1}
-            reg = {**base, "tipo_registro": "atencion", "cargo": "bacteriologo", "estaciones": "eno",
+            prob = {"vih": 0.01, "sifilis": 0.03, "hepb": 0.01, "dengue": 0.12, "malaria": 0.02}
+            reg = {**base, "tipo_registro": "atencion", "estaciones": "eno", "profesional": rng.choice(medicos),
                    "eno_pruebas": " ".join(eno), "n_atenciones": 0, "ind_atenciones": 0}
             for e in eno:
                 reg[f"eno_res_{e}"] = "reactivo" if rng.random() < prob[e] else "no_reactivo"
             if any(reg.get(f"eno_res_{e}") == "reactivo" for e in eno):
                 reg["eno_notificado"] = "si" if rng.random() < 0.9 else "no"
             filas.append(reg)
-    df = pd.DataFrame(filas)
-    # en Kobo el triaje no lleva "n_atenciones": se usa ind_atenciones
-    return df
+        if rng.random() < 0.15:
+            filas.append({**base, "tipo_registro": "atencion", "estaciones": "educacion", "profesional": rng.choice(estudiantes),
+                          "edu_temas": rng.choice(["inundaciones", "higiene", "vectores", "albergue", "salud_mental"]),
+                          "remitido": "no", "n_atenciones": 1, "ind_atenciones": 1})
+    return pd.DataFrame(filas)
 
 
 # ============================================================================
@@ -525,7 +493,7 @@ with st.sidebar:
     st.caption(L(f"La página se actualiza sola cada {MINUTOS_ACTUALIZACION} min.",
                  f"The page refreshes automatically every {MINUTOS_ACTUALIZACION} min.") + "  \n" +
                L("Última actualización: ", "Last update: ") +
-               f"{datetime.now(ZoneInfo('America/Bogota')):%d/%m/%Y %H:%M} " + L("(hora Colombia)", "(Colombia time)"))
+               f"{datetime.now(ZoneInfo(ZONA)):%d/%m/%Y %H:%M} " + L("(hora Ecuador)", "(Ecuador time)"))
 
 st.session_state["ultimo_refresco"] = time.time()
 st.session_state["_n_dona"] = 0
@@ -579,12 +547,15 @@ COLS = ["registrador", "profesional", "interprete", "fecha_actividad", "municipi
         "pocus_embarazo", "pocus_resultado", "edad_gestacional", "signos_alarma", "orientacion_materna", "satisfaccion",
         "pqr", "pqr_tipo", "remitido", "ref_servicio", "ref_prioridad", "ref_proteccion", "eno_pruebas", "eno_notificado",
         "ind_atenciones", "odo_proc", "psi_atencion", "fis_atencion", "nut_clasificacion", "vac_n", "edu_temas",
-        "pasaporte_salud", "motivo_no_pasaporte", "docs_otros_prestadores"] + \
+        "barrio", "canton"] + \
        [f"eno_res_{c}" for c, _, _ in ENO]
 for c in COLS:
     if c not in df:
         df[c] = np.nan
 SIN_ENVIOS = df.empty
+# En el formulario de Ecuador el «municipio» es el cantón
+df["municipio"] = df["municipio"].fillna(df["canton"])
+df["barrio"] = df["barrio"].fillna("").astype(str).str.strip().str.title().replace("", np.nan)
 df["fecha_actividad"] = pd.to_datetime(df["fecha_actividad"], errors="coerce")
 for c in ("edad", "edad_gestacional", "ind_atenciones", "vac_n"):
     df[c] = pd.to_numeric(df[c], errors="coerce")
@@ -638,9 +609,9 @@ def n_items(d, var, excluir=()):
 with st.sidebar:
     st.header(L("Filtros", "Filters"))
     munis = sorted(df["municipio"].dropna().unique(), key=lambda c: etq("municipio", c))
-    sel_mun = st.multiselect(L("Municipio", "Municipality"), munis, default=munis, format_func=lambda c: etq("municipio", c))
+    sel_mun = st.multiselect(L("Cantón", "Canton"), munis, default=munis, format_func=lambda c: etq("municipio", c))
     sedes = sorted(df.loc[df["municipio"].isin(sel_mun), "sede"].dropna().unique())
-    sel_sede = st.multiselect(L("Sede de la brigada", "Brigade site"), sedes, default=sedes, format_func=lambda c: etq("sede", c))
+    sel_sede = st.multiselect(L("Sitio de la brigada", "Brigade site"), sedes, default=sedes, format_func=lambda c: etq("sede", c))
     dias = sorted(df["fecha_actividad"].dropna().dt.date.unique())
     sel_dias = st.multiselect(L("Día de la brigada", "Brigade day"), dias, default=dias, format_func=lambda d: f"{d:%d/%m/%Y}")
 
@@ -674,8 +645,8 @@ with st.sidebar:
               f"**{p_sin_a}** registered patients without any clinical record."),
             L(f"**{dup}** registros básicos duplicados del mismo paciente.",
               f"**{dup}** duplicate basic registrations for the same patient."),
-            L(f"**{eno_sin_notif}** resultados reactivos de SIVIGILA sin notificación confirmada.",
-              f"**{eno_sin_notif}** reactive SIVIGILA results without confirmed notification."),
+            L(f"**{eno_sin_notif}** resultados reactivos de ViEpi sin notificación confirmada.",
+              f"**{eno_sin_notif}** reactive ViEpi results without confirmed notification."),
         ]
         st.markdown("\n".join(f"- {x}" for x in lineas))
         st.caption(L("Se corrigen en Kobo (Datos → editar el envío); el tablero se ajusta solo.",
@@ -702,14 +673,14 @@ rango, n_dias = "", fechas.dt.date.nunique()
 if not fechas.empty:
     a, b = fechas.min(), fechas.max()
     rango = f"{fecha_corta(a)}, {a.year}" if a.date() == b.date() else f"{fecha_corta(a)}–{fecha_corta(b)}, {b.year}"
-lugares = ", ".join(etq("municipio", m) for m in sorted(f["municipio"].dropna().unique())) or "—"
+lugares = "Comuna San Pablo, " + (", ".join(etq("municipio", m) for m in sorted(f["municipio"].dropna().unique())) or "Santa Elena")
 st.markdown(f"""
 <div class='mg-header'>
   {logo_html}
   <div class='mg-htext'>
     <div class='k'>{L('MedGlobal · Misiones Médicas de Resiliencia (RMM)', 'MedGlobal · Resiliency Medical Missions (RMM)')}</div>
-    <h1>{L('Brigada de Salud · Medellín y Bello', 'Health Brigade · Medellín and Bello')}</h1>
-    <p>{L('Tablero de monitoreo en tiempo real', 'Real-time monitoring dashboard')}
+    <h1>{L('Brigada de Salud · San Pablo, Santa Elena', 'Health Brigade · San Pablo, Santa Elena')}</h1>
+    <p>{L('Respuesta a la emergencia por El Niño · Tablero en tiempo real', 'El Niño emergency response · Real-time dashboard')}
        {("· " + esc(lugares) + " · " + esc(rango)) if rango else ""}</p>
   </div>
   <div class='mg-badges'>
@@ -730,9 +701,9 @@ if SIN_ENVIOS:
     st.stop()
 if N == 0:
     if f.empty:
-        st.warning(L(f"Kobo tiene {len(df)} envío(s), pero ninguno coincide con los filtros seleccionados (municipio, sede, día). "
+        st.warning(L(f"Kobo tiene {len(df)} envío(s), pero ninguno coincide con los filtros seleccionados (cantón, sitio, día). "
                      "Revisa los filtros de la barra izquierda.",
-                     f"Kobo has {len(df)} submission(s), but none match the selected filters (municipality, site, day)."))
+                     f"Kobo has {len(df)} submission(s), but none match the selected filters (canton, site, day)."))
     else:
         st.warning(L(f"Hay {len(f)} registro(s) de atención, pero ningún **registro básico** del paciente. El tablero cuenta pacientes "
                      "a partir del registro básico: haz primero el registro básico y luego la atención con el mismo documento o ficha.",
@@ -744,7 +715,7 @@ primer_dia = f.groupby("sede")["fecha_actividad"].min()
 chips = "".join(f"<span class='mg-chip'>{esc(etq('sede', s))} · {fecha_corta(d)}</span>" for s, d in primer_dia.items() if pd.notna(d))
 st.markdown(f"<div class='mg-banner'><b>{L('REPORTE CONSOLIDADO', 'CONSOLIDATED REPORT')}</b> — {n_dias} "
             f"{L('día(s) de brigada', 'brigade day(s)')} · {miles(N)} {L('pacientes', 'patients')} · "
-            f"{f['sede'].nunique()} {L('sede(s)', 'site(s)')}<br>{chips}</div>", unsafe_allow_html=True)
+            f"{f['sede'].nunique()} {L('sitio(s)', 'site(s)')}<br>{chips}</div>", unsafe_allow_html=True)
 
 # ============================================================================
 # CÁLCULOS
@@ -755,10 +726,11 @@ adultos = int(P["edad"].between(18, 59).sum()); mayores60 = int((P["edad"] >= 60
 con_disc = int((P["pcd"] == "si").sum())
 migrantes = int(P["poblacion"].fillna("").str.split().map(lambda x: bool({"migr", "refu"} & set(x))).sum())
 desplazados = int(tiene(P, "poblacion", "desp").sum())
-victimas = int(tiene(P, "poblacion", "victima").sum())
-etnicos = int(P["etnia"].isin(["indigena", "afro", "rrom"]).sum())
+albergados = int(tiene(P, "poblacion", "albergada").sum())
+damnificados = int(tiene(P, "poblacion", "damnificada").sum())
+etnicos = int(P["etnia"].isin(["indigena", "afro", "montubia"]).sum())
 
-consulta = A[tiene(A, "estaciones", "medicina") | tiene(A, "estaciones", "especialista")]
+consulta = A[tiene(A, "estaciones", "medicina")]
 n_consultas = len(consulta)
 
 # --- Atenciones por tipo (cada opción marcada = 1 atención, igual que en el formulario)
@@ -766,20 +738,11 @@ NO = ("no_realizo", "no_entrego", "no_aplica")
 TIPOS = [
     ("triaje", L("Valoración clínica inicial (triaje)", "Initial clinical assessment (triage)"), pd.Series([1] * N)),
     ("medicina", L("Consulta de medicina general", "General medicine consultation"), tiene(A, "estaciones", "medicina").astype(int)),
-    ("especialista", L("Consulta especializada", "Specialist consultation"),
-     np.where(tiene(A, "estaciones", "especialista"), n_items(A, "especialidad").clip(lower=1), 0)),
     ("lab", L("Pruebas de laboratorio", "Laboratory tests"), n_items(A, "lab_pruebas", NO)),
-    ("ekg", L("Electrocardiograma", "Electrocardiogram"), (A["ekg_resultado"].notna() & ~A["ekg_resultado"].isin(NO)).astype(int)),
     ("med", L("Entrega de medicamentos", "Medication dispensing"), (A["med_tipo"].notna() & ~tiene(A, "med_tipo", "no_entrego")).astype(int)),
     ("ssr", L("Salud sexual y reproductiva (consulta)", "Sexual & reproductive health (consultation)"), n_items(A, "ssr_serv", NO)),
     ("enf", L("Enfermería y procedimientos", "Nursing and procedures"), n_items(A, "enf_proc") + n_items(A, "enf_ssr", NO)),
     ("pocus", L("Ecografía en el punto de atención (POCUS)", "Point-of-care ultrasound (POCUS)"), A["pocus_tipo"].notna().astype(int)),
-    ("rad", L("Radiología e imágenes", "Radiology and imaging"), n_items(A, "rad_tipo")),
-    ("odo", L("Odontología", "Dentistry"), n_items(A, "odo_proc")),
-    ("psi", L("Psicología y salud mental", "Psychology and mental health"), n_items(A, "psi_atencion")),
-    ("nut", L("Nutrición", "Nutrition"), tiene(A, "estaciones", "nutricion").astype(int)),
-    ("fis", L("Fisioterapia", "Physiotherapy"), n_items(A, "fis_atencion")),
-    ("vac", L("Vacunación", "Vaccination"), A["vac_n"].fillna(0)),
     ("edu", L("Educación y consejería", "Health education"), tiene(A, "estaciones", "educacion").astype(int)),
 ]
 atenciones_df = pd.DataFrame({"categoria": [t for _, t, _ in TIPOS], "n": [int(np.sum(v)) for _, _, v in TIPOS]})
@@ -794,7 +757,7 @@ prom_atenciones = float(por_paciente.mean()) if N else 0
 
 remitidos_p = A.loc[A["remitido"] == "si", "clave_paciente"].nunique()
 remisiones = int((A["remitido"] == "si").sum())
-ruta_hi = int((A["ref_proteccion"] == "si").sum())
+ruta_prot = int((A["ref_proteccion"] == "si").sum())
 
 dx = conteo(A, "diagnostico", multiple=True)
 dx_esp = dx[dx["categoria"] != etq("diagnostico", "otro")]
@@ -811,20 +774,6 @@ ekg_anormal = int((consulta["ekg_resultado"] == "anormal").sum())
 pocus_reg = A[A["pocus_tipo"].notna()]
 rad_n = int(n_items(consulta, "rad_tipo").sum())
 con_pdx = int((n_items(consulta, "pruebas_dx", NO) > 0).sum())
-
-# --- Pasaporte de Salud (pacientes con condición crónica)
-PAS_ORDEN = ["entregado_hoy", "presento_previo", "tiene_no_trajo", "no_recibio"]
-PAS_CORTO = {"entregado_hoy": L("Lo recibió hoy (primera vez)", "Received it today (first time)"),
-             "presento_previo": L("Presentó su pasaporte", "Showed their passport"),
-             "tiene_no_trajo": L("Lo tiene, pero no lo trajo", "Has it but did not bring it"),
-             "no_recibio": L("No lo tiene y no lo recibió", "Does not have it and did not receive it")}
-pas_reg = A[A["pasaporte_salud"].notna() & (A["pasaporte_salud"].astype(str) != "")].copy()
-pas_reg["_ord"] = pas_reg["pasaporte_salud"].map({c: i for i, c in enumerate(PAS_ORDEN)}).fillna(9)
-pas_pac = pas_reg.sort_values("_ord").drop_duplicates("clave_paciente")
-n_cron = len(pas_pac)
-pas_n = {c: int((pas_pac["pasaporte_salud"] == c).sum()) for c in PAS_ORDEN}
-con_pas = pas_n["entregado_hoy"] + pas_n["presento_previo"] + pas_n["tiene_no_trajo"]
-docs_otros = int((pas_pac["docs_otros_prestadores"] == "si").sum())
 
 cal = A["satisfaccion"]
 cal_resp = int(cal.notna().sum())
@@ -856,7 +805,7 @@ emb_pocus = int((A["pocus_embarazo"] == "si").sum())
 pruebas_emb = int((tiene(A, "lab_pruebas", "embarazo") | tiene(A, "ssr_serv", "prueba_embarazo")
                    | tiene(A, "enf_ssr", "prueba_embarazo")).sum())
 
-# --- SIVIGILA
+# --- ViEpi (vigilancia epidemiológica del MSP)
 eno_tab = []
 for c, es, en in ENO:
     col = A[f"eno_res_{c}"]
@@ -906,10 +855,10 @@ c1, c2 = st.columns(2, gap="large")
 with c1:
     subtitulo(L("Categoría poblacional (principal)", "Population category (main)"))
     barras_html(conteo(P, "poblacion_principal", orden=list(ET.get("poblacion", {}).keys())))
-    nota(L(f"Personas desplazadas: {desplazados} · víctimas del conflicto: {victimas} · refugiadas o migrantes: {migrantes}. "
-           "Una persona puede tener varias categorías; en el reporte se usa la principal.",
-           f"Displaced: {desplazados} · conflict victims: {victimas} · refugees or migrants: {migrantes}. "
-           "A person may have several categories; the report uses the main one."))
+    nota(L(f"Alojadas en el albergue: {albergados} · damnificadas (vivienda afectada): {damnificados} · desplazadas: {desplazados} · "
+           f"refugiadas o migrantes: {migrantes}. Una persona puede tener varias categorías; en el reporte se usa la principal.",
+           f"At the shelter: {albergados} · affected (home damaged): {damnificados} · displaced: {desplazados} · "
+           f"refugees or migrants: {migrantes}. A person may have several categories; the report uses the main one."))
 with c2:
     subtitulo(L("Pertenencia étnica", "Ethnicity"))
     barras_html(conteo(P, "etnia", orden=list(ET.get("etnia", {}).keys())), clase="teal")
@@ -917,10 +866,10 @@ with c2:
     barras_html(conteo(P, "prioridad_atencion", orden=["alta", "media", "baja"]).assign(
         categoria=lambda d: d["categoria"].str.split(" – ").str[0]))
     afil = int((P["afiliacion"] == "si").sum())
-    nota(L(f"Afiliadas al sistema de salud: {afil} ({pct(afil, N)}). País de origen distinto a Colombia: "
-           f"{int((P['pais_origen'].notna() & (P['pais_origen'] != 'colombia')).sum())}.",
-           f"Enrolled in the health system: {afil} ({pct(afil, N)}). Country of origin other than Colombia: "
-           f"{int((P['pais_origen'].notna() & (P['pais_origen'] != 'colombia')).sum())}."))
+    nota(L(f"Con seguro de salud (IESS, Seguro Campesino, ISSFA, ISSPOL o privado): {afil} ({pct(afil, N)}). País de origen distinto a Ecuador: "
+           f"{int((P['pais_origen'].notna() & (P['pais_origen'] != 'ecuador')).sum())}.",
+           f"With health insurance (IESS, Seguro Campesino, ISSFA, ISSPOL or private): {afil} ({pct(afil, N)}). Country of origin other than Ecuador: "
+           f"{int((P['pais_origen'].notna() & (P['pais_origen'] != 'ecuador')).sum())}."))
 
 # ============================================================================
 # 2. AVANCE FRENTE A METAS (solo si se definen METAS)
@@ -952,11 +901,19 @@ hallazgos = [
       f"{pct(menores18, N)} under 18 and {pct(mayores60, N)} aged 60+. Average <b>{N / n_dias:.0f} patients per day</b>."),
     L(f"<b>{miles(total_atenciones)} atenciones en salud</b> (promedio <b>{prom_atenciones:.1f} por paciente</b>): {esc(lista(atenciones_df, 4))}.",
       f"<b>{miles(total_atenciones)} health services</b> (average <b>{prom_atenciones:.1f} per patient</b>): {esc(lista(atenciones_df, 4))}."),
-    L(f"Población priorizada: {desplazados} personas desplazadas, {victimas} víctimas del conflicto, {migrantes} refugiadas o migrantes, "
-      f"{etnicos} con pertenencia étnica y <b>{con_disc} con discapacidad ({pct(con_disc, N)})</b>.",
-      f"Priority groups: {desplazados} displaced, {victimas} conflict victims, {migrantes} refugees or migrants, "
-      f"{etnicos} from ethnic groups and <b>{con_disc} with disabilities ({pct(con_disc, N)})</b>."),
+    L(f"Población afectada por la emergencia: <b>{albergados} personas alojadas en el albergue</b>, {damnificados} damnificadas, "
+      f"{desplazados} desplazadas, {migrantes} refugiadas o migrantes, {etnicos} indígenas, afroecuatorianas o montubias y "
+      f"<b>{con_disc} con discapacidad ({pct(con_disc, N)})</b>.",
+      f"Population affected by the emergency: <b>{albergados} people staying at the shelter</b>, {damnificados} with damaged homes, "
+      f"{desplazados} displaced, {migrantes} refugees or migrants, {etnicos} Indigenous, Afro-Ecuadorian or Montubio and "
+      f"<b>{con_disc} with disabilities ({pct(con_disc, N)})</b>."),
 ]
+emerg = n_dx(DX_EMERGENCIA) if "diagnostico" in A else 0
+if n_consultas:
+    hallazgos.append(L(f"<b>{pct(emerg, n_consultas)} de las consultas</b> ({emerg}) tuvieron algún diagnóstico asociado a la emergencia "
+                       "(infecciones respiratorias, diarreas, enfermedades de la piel, conjuntivitis, dengue, leptospirosis, heridas o estrés agudo).",
+                       f"<b>{pct(emerg, n_consultas)} of consultations</b> ({emerg}) had an emergency-related diagnosis "
+                       "(respiratory infections, diarrhea, skin diseases, conjunctivitis, dengue, leptospirosis, wounds or acute stress)."))
 if not mot_esp.empty:
     hallazgos.append(L(f"Principales motivos de consulta: <b>{esc(lista(mot_esp, 5))}</b>.",
                        f"Top chief complaints: <b>{esc(lista(mot_esp, 5))}</b>."))
@@ -969,18 +926,13 @@ hallazgos.append(L(f"<b>Salud sexual y reproductiva:</b> {mef_ssr} de {len(mef)}
                    f"recibieron algún servicio; {gestantes} gestantes y {lactantes} lactantes atendidas.",
                    f"<b>Sexual & reproductive health:</b> {mef_ssr} of {len(mef)} women of reproductive age ({pct(mef_ssr, len(mef))}) "
                    f"received a service; {gestantes} pregnant and {lactantes} breastfeeding women seen."))
-hallazgos.append(L(f"<b>{remitidos_p} pacientes remitidos ({pct(remitidos_p, N)})</b> fuera de la brigada; {ruta_hi} con activación de la ruta de protección.",
-                   f"<b>{remitidos_p} patients referred ({pct(remitidos_p, N)})</b> outside the brigade; {ruta_hi} with protection pathway activated."))
+hallazgos.append(L(f"<b>{remitidos_p} pacientes remitidos ({pct(remitidos_p, N)})</b> fuera de la brigada; {ruta_prot} con activación de la ruta de protección.",
+                   f"<b>{remitidos_p} patients referred ({pct(remitidos_p, N)})</b> outside the brigade; {ruta_prot} with protection pathway activated."))
 if eno_tab:
     hallazgos.append(L(f"Vigilancia en salud pública: <b>{len(reactivos_reg)} pacientes con resultado reactivo</b> en eventos de notificación "
-                       f"obligatoria; {notificados} notificados a SIVIGILA.",
+                       f"obligatoria; {notificados} notificados al ViEpi.",
                        f"Public health surveillance: <b>{len(reactivos_reg)} patients with a reactive result</b> for notifiable diseases; "
-                       f"{notificados} reported to SIVIGILA."))
-if n_cron:
-    hallazgos.append(L(f"<b>Pasaporte de Salud:</b> de {n_cron} pacientes con condición crónica, <b>{pas_n['entregado_hoy']} lo recibieron "
-                       f"por primera vez</b> y {pas_n['presento_previo']} presentaron el suyo; {pas_n['no_recibio']} quedaron sin pasaporte.",
-                       f"<b>Health Passport:</b> of {n_cron} patients with a chronic condition, <b>{pas_n['entregado_hoy']} received it "
-                       f"for the first time</b> and {pas_n['presento_previo']} showed theirs; {pas_n['no_recibio']} were left without one."))
+                       f"{notificados} reported to ViEpi."))
 hallazgos.append(L(f"<b>{pct(muy_bueno + bueno, cal_resp)} calificó la atención como buena o muy buena</b>. "
                    f"Calificaciones negativas: {negativos}. Peticiones, quejas, reclamos, sugerencias o felicitaciones: {pqr_n}.",
                    f"<b>{pct(muy_bueno + bueno, cal_resp)} rated care as good or very good</b>. "
@@ -1005,10 +957,10 @@ with c2:
     dist = por_paciente.clip(upper=7).value_counts().sort_index()
     barras_html(pd.DataFrame({"categoria": [(f"{k}+" if k == 7 else f"{k}") + " " + L("atenciones" if k > 1 else "atención", "services" if k > 1 else "service")
                                             for k in dist.index], "n": dist.values}), clase="teal")
-    nota(L("Cada servicio cuenta como una atención: triaje, consulta, cada prueba de laboratorio, electrocardiograma, entrega de "
-           "medicamentos, cada servicio de SSR, procedimientos de enfermería, POCUS, etc. Las pruebas de SIVIGILA no se cuentan dos veces.",
-           "Each service counts as one: triage, consultation, each lab test, ECG, medication dispensing, each SRH service, nursing "
-           "procedures, POCUS, etc. SIVIGILA tests are not counted twice."))
+    nota(L("Cada servicio cuenta como una atención: triaje, consulta, cada prueba de laboratorio, entrega de "
+           "medicamentos, cada servicio de SSR, procedimientos de enfermería, POCUS, etc. Las pruebas del ViEpi no se cuentan dos veces.",
+           "Each service counts as one: triage, consultation, each lab test, medication dispensing, each SRH service, nursing "
+           "procedures, POCUS, etc. ViEpi tests are not counted twice."))
 if n_dias > 1:
     subtitulo(L("Pacientes y atenciones por día", "Patients and services per day"))
     dias_x = sorted(P["fecha_actividad"].dt.date.unique())
@@ -1031,56 +983,26 @@ with c2:
     barras_html(dx.head(10), clase="teal")
 c1, c2 = st.columns(2, gap="large")
 with c1:
-    subtitulo(L("Consultas por especialidad", "Consultations by specialty"))
-    esp = conteo(A, "especialidad", multiple=True)
-    gen = pd.DataFrame({"categoria": [L("Medicina general", "General medicine")], "n": [int(tiene(A, "estaciones", "medicina").sum())]})
-    barras_html(pd.concat([gen, esp]).sort_values("n", ascending=False))
+    subtitulo(L("Diagnósticos asociados a la emergencia por El Niño", "El Niño emergency-related diagnoses"))
+    de = conteo(A, "diagnostico", multiple=True, orden=DX_EMERGENCIA)
+    barras_html(de[de["n"] > 0].sort_values("n", ascending=False),
+                vacio=L("Sin diagnósticos asociados a la emergencia.", "No emergency-related diagnoses."))
 with c2:
     if total_dx:
         resp = n_dx(["viral_resp", "bact_resp"])
         gi = n_dx(["parasitosis", "gastritis", "hpylori", "eda"])
         ncd = n_dx(["hipertension", "diabetes", "dislipidemia", "epoc", "erc"])
-        vect = n_dx(["dengue", "malaria", "leishmaniasis"])
-        mental = n_dx(["depresion", "ansiedad", "tept", "consumo_spa"])
+        vect = n_dx(["dengue", "malaria", "leptospirosis"])
+        piel = n_dx(["dermatitis", "micotica", "escabiosis", "pioderma", "celulitis"])
+        mental = n_dx(["depresion", "ansiedad", "tept", "consumo_spa", "estres_agudo"])
         nota(L(f"<b class='t'>⚠ RESUMEN EPIDEMIOLÓGICO (automático)</b><br>Diagnósticos más frecuentes: <b>{esc(lista(dx_esp, 3))}</b>.<br>"
                f"Respiratorio: <b>{resp} ({pct(resp, n_consultas)})</b> · Gastrointestinal: <b>{gi} ({pct(gi, n_consultas)})</b> · "
-               f"Crónicas no transmisibles: <b>{ncd} ({pct(ncd, n_consultas)})</b> · Transmitidas por vectores (dengue, malaria, "
-               f"leishmaniasis): <b>{vect}</b> · Salud mental: <b>{mental}</b>.<br><i>Interpretación: equipo clínico.</i>",
+               f"Piel: <b>{piel} ({pct(piel, n_consultas)})</b> · Crónicas no transmisibles: <b>{ncd} ({pct(ncd, n_consultas)})</b> · "
+               f"Dengue, malaria y leptospirosis: <b>{vect}</b> · Salud mental (incluye estrés agudo): <b>{mental}</b>.<br><i>Interpretación: equipo clínico.</i>",
                f"<b class='t'>⚠ EPIDEMIOLOGICAL SUMMARY (automatic)</b><br>Most frequent diagnoses: <b>{esc(lista(dx_esp, 3))}</b>.<br>"
                f"Respiratory: <b>{resp} ({pct(resp, n_consultas)})</b> · Gastrointestinal: <b>{gi} ({pct(gi, n_consultas)})</b> · "
-               f"Non-communicable: <b>{ncd} ({pct(ncd, n_consultas)})</b> · Vector-borne (dengue, malaria, leishmaniasis): "
-               f"<b>{vect}</b> · Mental health: <b>{mental}</b>.<br><i>Interpretation: clinical team.</i>"), "mg-alert")
-
-# ============================================================================
-# 5b. PASAPORTE DE SALUD
-# ============================================================================
-seccion(L("Pasaporte de Salud · pacientes con condición crónica", "Health Passport · patients with a chronic condition"), "teal")
-if n_cron:
-    kpis([(n_cron, L("Pacientes crónicos", "Chronic patients")),
-          (pct(con_pas, n_cron), L("Tienen pasaporte (incluye los de hoy)", "Have a passport (incl. today's)")),
-          (pas_n["entregado_hoy"], L("Entregados hoy", "Given out today")),
-          (pas_n["presento_previo"], L("Presentaron su pasaporte", "Showed their passport")),
-          (pas_n["tiene_no_trajo"], L("Lo tienen, no lo trajeron", "Have it, didn't bring it")),
-          (pas_n["no_recibio"], L("Sin pasaporte", "Without passport"))], clase="teal", primero=2)
-    c1, c2 = st.columns(2, gap="large")
-    with c1:
-        subtitulo(L("Situación del pasaporte", "Passport status"))
-        vals = [pas_n[c] for c in PAS_ORDEN]
-        dona([PAS_CORTO[c] for c in PAS_ORDEN], vals, [TEAL, NAVY, AMBAR, ROJO])
-    with c2:
-        subtitulo(L("¿Por qué no recibió el pasaporte?", "Why was the passport not given?"))
-        barras_html(conteo(pas_pac[pas_pac["pasaporte_salud"] == "no_recibio"], "motivo_no_pasaporte",
-                           orden=list(ET.get("motivo_no_pasaporte", {}).keys())), clase="teal",
-                    vacio=L("Todos los pacientes crónicos tienen pasaporte.", "All chronic patients have a passport."))
-        nota(L(f"<b>{docs_otros} de {n_cron}</b> ({pct(docs_otros, n_cron)}) presentaron documentos de otros prestadores de salud.",
-               f"<b>{docs_otros} of {n_cron}</b> ({pct(docs_otros, n_cron)}) showed records from other health providers."), "mg-teal")
-    nota(L("Pacientes únicos con algún diagnóstico crónico (o control de enfermedad crónica) en la consulta médica. "
-           "Si un paciente tuvo varias consultas, cuenta una vez con su mejor situación. Usa el filtro «Día de la brigada» para ver solo hoy.",
-           "Unique patients with a chronic diagnosis (or chronic disease follow-up) in the medical consultation. "
-           "Patients with several consultations count once with their best status. Use the «Brigade day» filter to see today only."))
-else:
-    nota(L("Aún no hay consultas con diagnóstico crónico registradas con la versión del formulario que incluye el Pasaporte de Salud.",
-           "No consultations with a chronic diagnosis recorded yet with the form version that includes the Health Passport."))
+               f"Skin: <b>{piel} ({pct(piel, n_consultas)})</b> · Non-communicable: <b>{ncd} ({pct(ncd, n_consultas)})</b> · "
+               f"Dengue, malaria and leptospirosis: <b>{vect}</b> · Mental health (incl. acute stress): <b>{mental}</b>.<br><i>Interpretation: clinical team.</i>"), "mg-alert")
 
 # ============================================================================
 # 6. MEDICAMENTOS Y AYUDAS DIAGNÓSTICAS
@@ -1088,8 +1010,8 @@ else:
 seccion(L("Medicamentos y pruebas diagnósticas", "Medications and diagnostic tests"))
 kpis([(pct(con_med, n_consultas), L("Consultas con medicamentos", "Consultations with medications")),
       (pct(con_pdx, n_consultas), L("% consultas con pruebas diagnósticas", "% with diagnostic tests")),
-      (n_pruebas, L("Pruebas de laboratorio", "Lab tests")), (len(pocus_reg), L("Ecografías POCUS", "POCUS scans")),
-      (rad_n, L("Estudios de radiología", "Radiology studies")), (ekg_n, L("Electrocardiogramas", "ECGs"))])
+      (n_pruebas, L("Pruebas de laboratorio", "Lab tests")), (lab_alt, L("Con resultado alterado", "With abnormal result")),
+      (len(pocus_reg), L("Ecografías POCUS", "POCUS scans"))])
 c1, c2 = st.columns(2, gap="large")
 with c1:
     subtitulo(L("Medicamentos entregados (n.º de consultas)", "Medications dispensed (no. of consultations)"))
@@ -1102,8 +1024,8 @@ with c2:
     if rad_n:
         subtitulo(L("Radiología e imágenes", "Radiology and imaging"))
         barras_html(conteo(A, "rad_tipo", multiple=True).sort_values("n", ascending=False), clase="teal")
-    nota(L(f"Pruebas con resultado alterado: {lab_alt}. Electrocardiogramas con hallazgo anormal: {ekg_anormal}.",
-           f"Tests with abnormal results: {lab_alt}. ECGs with abnormal findings: {ekg_anormal}."))
+    nota(L(f"Pruebas con resultado alterado: {lab_alt}. POCUS con hallazgo anormal: {int((A['pocus_resultado'] == 'anormal').sum())}.",
+           f"Tests with abnormal results: {lab_alt}. POCUS with abnormal findings: {int((A['pocus_resultado'] == 'anormal').sum())}."))
 
 # ============================================================================
 # 7. SALUD SEXUAL Y REPRODUCTIVA
@@ -1150,7 +1072,7 @@ if gestantes:
 # ============================================================================
 # 8. VIGILANCIA EN SALUD PÚBLICA
 # ============================================================================
-seccion(L("Vigilancia en salud pública (SIVIGILA)", "Public health surveillance (SIVIGILA)"))
+seccion(L("Vigilancia en salud pública (ViEpi – MSP)", "Public health surveillance (ViEpi – MSP)"))
 if eno_tab:
     c1, c2 = st.columns([1.3, 1], gap="large")
     with c1:
@@ -1161,10 +1083,10 @@ if eno_tab:
                      pct(sum(r[2] for r in eno_tab), sum(r[1] for r in eno_tab), 1), sum(r[4] for r in eno_tab)])
     with c2:
         kpis([(len(reactivos_reg), L("Pacientes con resultado reactivo", "Patients with reactive result")),
-              (f"{notificados}/{len(reactivos_reg)}", L("Notificados a SIVIGILA", "Reported to SIVIGILA"))], primero=1)
-        vect = n_dx(["dengue", "malaria", "leishmaniasis", "tuberculosis"])
-        nota(L(f"Diagnósticos clínicos de eventos de interés (dengue, malaria, leishmaniasis, sospecha de tuberculosis): <b>{vect}</b>.",
-               f"Clinical diagnoses of priority events (dengue, malaria, leishmaniasis, suspected TB): <b>{vect}</b>."), "mg-info")
+              (f"{notificados}/{len(reactivos_reg)}", L("Notificados al ViEpi", "Reported to ViEpi"))], primero=1)
+        vect = n_dx(["dengue", "malaria", "leptospirosis", "tuberculosis"])
+        nota(L(f"Diagnósticos clínicos de eventos de interés (dengue, malaria, leptospirosis, sospecha de tuberculosis): <b>{vect}</b>.",
+               f"Clinical diagnoses of priority events (dengue, malaria, leptospirosis, suspected TB): <b>{vect}</b>."), "mg-info")
 else:
     nota(L("Aún no hay registros de pruebas para eventos de notificación obligatoria.", "No notifiable-disease test records yet."))
 
@@ -1174,7 +1096,7 @@ else:
 seccion(L("Remisiones fuera de la brigada", "Referrals outside the brigade"))
 kpis([(remitidos_p, L("Pacientes remitidos", "Patients referred")), (pct(remitidos_p, N), L("% de pacientes", "% of patients")),
       (int((A["ref_prioridad"] == "urgente").sum()), L("Remisiones urgentes", "Urgent referrals")),
-      (ruta_hi, L("Con ruta de protección", "With protection pathway"))], primero=1)
+      (ruta_prot, L("Con ruta de protección", "With protection pathway"))], primero=1)
 c1, c2 = st.columns([1.2, 1], gap="large")
 with c1:
     subtitulo(L("Servicio de destino", "Destination service"))
@@ -1234,7 +1156,7 @@ tabla([L("Categoría", "Category"), L("Mujeres ≥18", "Women ≥18"), L("Niñas
 # ============================================================================
 # 12. PACIENTES POR SEDE
 # ============================================================================
-seccion(L("Pacientes atendidos por sede", "Patients seen by site"))
+seccion(L("Pacientes atendidos por sitio", "Patients seen by site"))
 por_sede = P.groupby("sede").agg(n=("sede", "size"), ini=("fecha_actividad", "min"), fin=("fecha_actividad", "max"))
 mx = max(por_sede["n"].max(), 1) if not por_sede.empty else 1
 filas = ""
@@ -1245,25 +1167,28 @@ for s, r in por_sede.iterrows():
               f"<div class='t'><div class='f' style='width:{100 * r.n / mx:.1f}%'></div></div>"
               f"<div class='n'>{int(r.n)} · {pct(r.n, N, 1)}</div></div>")
 st.markdown(f"<div class='mg-bars'>{filas}</div>", unsafe_allow_html=True)
+if P["barrio"].notna().any():
+    subtitulo(L("Pacientes por barrio (días 2 y 3)", "Patients by neighborhood (days 2 and 3)"))
+    vb = P["barrio"].dropna().value_counts()
+    barras_html(pd.DataFrame({"categoria": vb.index, "n": vb.values}), clase="teal")
+    nota(L("Barrio escrito por el equipo en el formulario; nombres parecidos pueden aparecer por separado.",
+           "Neighborhood typed by the team in the form; similar names may appear separately."))
 
 # ============================================================================
 # 13. EQUIPO DE LA BRIGADA (sin nombres: los nombres son solo para control interno en Kobo)
 # ============================================================================
 seccion(L("Equipo de la brigada", "Brigade team"))
 Ap = A[A["profesional"].notna() & (A["profesional"] != "")]
-Ai = A[A["interprete"].notna() & (A["interprete"] != "")]
-con_int = Ai[Ai["interprete"] != "sin_interprete"]
 n_prof = Ap["profesional"].nunique()
 dias_prof = Ap.groupby("profesional")["fecha_actividad"].apply(lambda x: x.dt.date.nunique()).sum()
 pac_prof = Ap.groupby("profesional")["clave_paciente"].nunique().sum()
 kpis([(n_prof, L("Profesionales que atendieron", "Providers who saw patients")),
       (f"{pac_prof / dias_prof:.0f}" if dias_prof else "—", L("Pacientes por profesional al día", "Patients per provider per day")),
-      (con_int["interprete"].nunique(), L("Intérpretes", "Interpreters")),
-      (pct(len(con_int), len(Ai)), L("Consultas médicas con intérprete", "Medical consultations with interpreter"))], primero=1)
-nota(L("Promedios del equipo, sin identificar a ninguna persona. El detalle por profesional e intérprete es de control "
-       "interno y se consulta en la base de Kobo.",
-       "Team averages, without identifying anyone. Detail by provider and interpreter is for internal control and is "
-       "available in the Kobo dataset."))
+      (int(P["registrador"].nunique()), L("Personas en admisión", "Admission staff"))], primero=1)
+nota(L("Equipo: 4 médicos generales y 4 estudiantes de medicina. Promedios sin identificar a ninguna persona; el detalle "
+       "por profesional es de control interno y se consulta en la base de Kobo.",
+       "Team: 4 general practitioners and 4 medical students. Averages without identifying anyone; detail by provider is "
+       "for internal control and is available in the Kobo dataset."))
 
 # ============================================================================
 # 14. TABLA RESUMEN
@@ -1282,15 +1207,16 @@ ind = [
     (L("% consultas con pruebas de laboratorio", "% consultations with lab tests"), con_lab, n_consultas, pct(con_lab, n_consultas)),
     (L("% mujeres en edad fértil con servicio de SSR", "% women of reproductive age with SRH service"), mef_ssr, len(mef), pct(mef_ssr, len(mef))),
     (L("% pacientes remitidos", "% patients referred"), remitidos_p, N, pct(remitidos_p, N)),
-    (L("Reactivos notificados a SIVIGILA", "Reactive results reported to SIVIGILA"), notificados, len(reactivos_reg), pct(notificados, len(reactivos_reg))),
+    (L("Reactivos notificados al ViEpi", "Reactive results reported to ViEpi"), notificados, len(reactivos_reg), pct(notificados, len(reactivos_reg))),
     (L("Satisfacción — buena o muy buena", "Satisfaction — good or very good"), muy_bueno + bueno, cal_resp, pct(muy_bueno + bueno, cal_resp)),
-    (L("% pacientes crónicos con Pasaporte de Salud", "% chronic patients with Health Passport"), con_pas, n_cron, pct(con_pas, n_cron)),
+    (L("% pacientes alojados en el albergue", "% patients staying at the shelter"), albergados, N, pct(albergados, N)),
+    (L("% consultas con diagnóstico asociado a la emergencia", "% consultations with emergency-related diagnosis"), emerg, n_consultas, pct(emerg, n_consultas)),
 ]
 tabla([L("Indicador", "Indicator"), L("Valor", "Value"), L("Denominador", "Denominator"), L("Resultado", "Result")],
       [[a, miles(b), c if isinstance(c, str) else miles(c), d] for a, b, c, d in ind])
 
 st.markdown(f"""<div class='mg-footer'>
-  <span>MedGlobal · RMM Brigada de Salud Medellín y Bello · {esc(rango)} · {miles(N)} {L('pacientes', 'patients')}</span>
+  <span>MedGlobal · RMM Brigada de Salud San Pablo, Santa Elena · Emergencia El Niño · {esc(rango)} · {miles(N)} {L('pacientes', 'patients')}</span>
   <span>{L('Generado automáticamente desde Kobo', 'Auto-generated from Kobo data')} ·
         {L('Versión pública — sin datos personales', 'Public version — no personal data') if VERSION_PUBLICA else L('Uso interno · Confidencial', 'Internal use · Confidential')}</span>
 </div>""", unsafe_allow_html=True)
